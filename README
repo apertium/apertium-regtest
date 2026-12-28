@@ -24,3 +24,24 @@ Which will install it as the command `apertium-regtest`
 
 ## Interactively updating tests
 Test data can be updated either from a browser or from a terminal. For browser mode, run `apertium-regtest web` and for terminal `apertium-regtest cli`.
+
+## Translation preferences
+
+To test different translation preferences with the same mode and input file, add
+a `setvar` string to each corpus in `test/tests.json`:
+
+```json
+{
+  "dan-nno-moderate": {
+    "input": "dan-nno-input.txt",
+    "mode": "dan-nno",
+    "setvar": "infa_infe,me_vi,ggj_gg"
+  }
+}
+```
+
+For a mode, the configured preferences are inserted as a stream command before
+each input segment. For a custom `command` corpus, the string is instead passed
+to that command as its `AP_SETVAR` environment variable. It does not change the
+parent environment or other corpora. Omitting `setvar` retains existing behavior;
+an empty string selects no explicit preferences.
