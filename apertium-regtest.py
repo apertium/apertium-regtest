@@ -517,9 +517,10 @@ class Corpus:
         self.data['add'] = add
         self.data['del'] = delete
     def page(self, start, page_len):
-        hs = self.hashes[start:start+page_len]
+        return self.page_for_hashes(self.hashes[start:start+page_len])
+    def page_for_hashes(self, hashes):
+        hs = set(hashes)
         def hf(dct):
-            nonlocal hs
             return {k:v for k, v in dct.items() if k in hs}
         return {
             'inputs': hf(self.data['inputs']),
@@ -535,10 +536,26 @@ class Corpus:
                 }
                 for blob in self.data['cmds']
             ],
-            'count': page_len,
+            'count': len(hashes),
             'add': self.data['add'],
             'del': self.data['del']
         }
+    def change_bucket(self, hsh):
+        # Match the web UI's Changed Result, Changed and Unchanged groups.
+        # New input lines are displayed separately in the added-lines panel.
+        if hsh not in self.data['cmds'][0]['expect']:
+            return 'unchanged'
+        bucket = 'unchanged'
+        for blob in self.data['cmds']:
+            if hsh not in blob['output'] or hsh not in blob['expect']:
+                continue
+            output = blob['output'][hsh][1]
+            if output == blob['expect'][hsh][1]:
+                continue
+            if blob['relevant'] and output not in blob['gold'].get(hsh, []):
+                return 'changed_final'
+            bucket = 'changed_any'
+        return bucket
     def step(self, s):
         return self.data['cmds'][self.commands.get(s, -1)]
     def get_changed_hashes(self):
@@ -682,25 +699,22 @@ def cb_load(page, step=25):
         '_ordered': [],
         '_page': page
     }
-    ct_min = page * step
-    ct_max = (page + 1) * step
-    ct = 0
-    for name in sorted(Corpus.all_corpora.keys()):
+    names = sorted(Corpus.all_corpora.keys())
+    for name in names:
         corpus = Corpus.all_corpora[name]
         corpus.load()
-        ct_next = ct + len(corpus)
-        if ct_next < ct_min or ct >= ct_max:
-            state[name] = corpus.page(0, 0)
-        elif ct < ct_min:
-            start = ct_min - ct
-            ln = min(ct_max, ct_next) - ct_min
-            state[name] = corpus.page(start, ln)
-        else: # ct >= ct_min
-            ln = min(ct_max, ct_next) - ct
-            state[name] = corpus.page(0, ln)
-        ct = ct_next
-    state['_count'] = ct
-    state['_pages'] = math.ceil(ct/step)
+        for hsh in corpus.hashes:
+            changes[corpus.change_bucket(hsh)].append((name, hsh))
+
+    # Paginate the globally ordered results, not each corpus in input order.
+    ordered = changes['changed_final'] + changes['changed_any'] + changes['unchanged']
+    selected = defaultdict(list)
+    for name, hsh in ordered[page*step:(page+1)*step]:
+        selected[name].append(hsh)
+    for name in names:
+        state[name] = Corpus.all_corpora[name].page_for_hashes(selected[name])
+    state['_count'] = len(ordered)
+    state['_pages'] = math.ceil(len(ordered)/step)
     return {'state': state}
 
 def compress(s):
