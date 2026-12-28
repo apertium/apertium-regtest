@@ -67,10 +67,13 @@ def load_input(fname):
         print('ERROR: Input file %s does not exist!' % fname)
         raise InputFileDoesNotExist(fname)
 
-def load_input_string(fname):
+def load_input_string(fname, setvar=None):
     txt = ''
+    # Each input is a null-flushed segment. Like the apertium wrapper,
+    # set the preferences before every segment, outside the hash tags.
+    marker = '[<STREAMCMD:SETVAR:%s>]' % setvar if setvar else ''
     for hsh, (line, content) in load_input(fname).items():
-        txt += '[%s#%s] %s\n[/%s]\n\0' % (hsh, line, content, hsh)
+        txt += marker + '[%s#%s] %s\n[/%s]\n\0' % (hsh, line, content, hsh)
     return txt
 
 # [hash(#line)?] content [/hash]
@@ -188,9 +191,9 @@ def sort_analyses(instr):
     ret += s # if something goes wrong, return the rest of the string as-is
     return ret
 
-def run_command(cmd, intxt, outfile, shell=False):
+def run_command(cmd, intxt, outfile, shell=False, env=None):
     proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                            stderr=subprocess.PIPE, shell=shell)
+                            stderr=subprocess.PIPE, shell=shell, env=env)
     stdout, stderr = proc.communicate(intxt.encode('utf-8'))
     if proc.returncode != 0:
         c = cmd if isinstance(cmd, str) else ' '.join(cmd)
@@ -274,7 +277,7 @@ class Step:
                 for op in Step.morphmodes:
                     if op in self.args:
                         self.name = Step.morphmodes[op]
-    def run(self, in_name, out_name, first=False):
+    def run(self, in_name, out_name, first=False, setvar=None):
         cmd = [self.prog]
         if self.prog in Step.prognames or self.prog in ['lt-proc', 'hfst-proc']:
             if self.prog not in ['cg-conv', 'vislcg3']:
@@ -282,7 +285,7 @@ class Step:
         cmd += self.args # -z needs to be before file names
         txt = ''
         if first:
-            txt = load_input_string(in_name)
+            txt = load_input_string(in_name, setvar)
         else:
             with open(in_name, 'r') as fin:
                 txt = fin.read()
@@ -303,7 +306,7 @@ class Mode:
                 s.name += str(nm[s.name])
             self.commands[s.name] = i
         Mode.all_modes[self.name] = self
-    def run(self, corpusname, filename, start=None, flat=True):
+    def run(self, corpusname, filename, start=None, flat=True, setvar=None):
         fname = 'test/'
         if flat:
             fname += '%s-%s-output.txt'
@@ -314,7 +317,7 @@ class Mode:
         idx = self.commands.get(start, 0)
         for i, step in enumerate(self.steps[idx:]):
             fout = fname % (corpusname, step.name)
-            step.run(fin, fout, first=(i == 0))
+            step.run(fin, fout, first=(i == 0), setvar=setvar)
             fin = fout
     def get_commands(self):
         return [s.name for s in self.steps]
@@ -413,6 +416,11 @@ class Corpus:
             print('Corpus %s has empty input with standard mode' % self.name)
             sys.exit(1)
         self.start_step = blob.get('start-step', None)
+        self.setvar = blob.get('setvar', None)
+        if 'setvar' in blob and (not isinstance(self.setvar, str)
+                                 or any(c in self.setvar for c in '\0\r\n[]<>\\')):
+            print('Corpus %s must specify "setvar" as a valid preference string' % self.name)
+            sys.exit(1)
         self.data = {}
         self.loaded = False
         self.unsaved = set()
@@ -438,12 +446,17 @@ class Corpus:
         if self.mode:
             Mode.all_modes[self.mode].run(self.name, self.infile,
                                           start=self.start_step,
-                                          flat=Corpus.flat)
+                                          flat=Corpus.flat, setvar=self.setvar)
         else:
             txt = ''
             if self.infile:
                 txt = load_input_string(self.infile)
-            run_command(self.shell, txt, self.out_name('all'), shell=True)
+            # Custom commands may invoke apertium itself, which wraps the
+            # stream using AP_SETVAR. Do not also inject stream markers.
+            env = None
+            if self.setvar is not None:
+                env = dict(os.environ, AP_SETVAR=self.setvar)
+            run_command(self.shell, txt, self.out_name('all'), shell=True, env=env)
         self.loaded = False
     def exp_name(self, cmd):
         if Corpus.flat:
