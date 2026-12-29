@@ -762,6 +762,13 @@ class CallbackRequestHandler(http.server.SimpleHTTPRequestHandler):
         data = self.rfile.read(ln)
         self.do_callback(urllib.parse.parse_qs(data.decode('utf-8')))
 
+    def send_error(self, code, message=None, explain=None):
+        try:
+            super().send_error(code, message, explain)
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+            # A browser can close its connection before the error response is written.
+            self.close_connection = True
+
     def send_json(self, status, blob):
         # based on https://github.com/PierreQuentel/httpcompressionserver/blob/master/httpcompressionserver.py (BSD license)
         self.send_response(status)
