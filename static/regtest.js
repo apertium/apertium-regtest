@@ -709,7 +709,15 @@ function click_and_show(e) {
 
 function btn_select_tab() {
 	let which = $(this).attr('data-which');
-	if (which === '*FIRST') {
+	if (which === '*FINAL') {
+		$('.rt-changes').find('tr').filter(':visible').each(function() {
+			let tab = $(this).find('a.rt-last-tab');
+			if (tab.length) {
+				click_and_show(tab);
+			}
+		});
+	}
+	else if (which === '*FIRST') {
 		$('.rt-changes').find('tr').filter(':visible').each(function() {
 			click_and_show($(this).find('a.rt-changed').first());
 		});
@@ -725,7 +733,7 @@ function btn_select_tab() {
 		});
 	}
 
-	if (which === '*FIRST' || which === '*LAST') {
+	if (which === '*FINAL' || which === '*FIRST' || which === '*LAST') {
 		$('.btnAcceptAllUntil,.btnCheckedAcceptUntil').addClass('disabled').prop('disabled', true);
 	}
 	else {
@@ -868,6 +876,13 @@ function cb_load(rv) {
 			let filter_no_gold = true;
 			let filter_unmatched_gold = false;
 
+			// Different corpora can have different final commands, and some
+			// entries do not have output for every command.
+			let last = cmds.length - 1;
+			while (last >= 0 && (!cmds[last].output.hasOwnProperty(k) ||
+					!cmds[last].expect.hasOwnProperty(k))) {
+				--last;
+			}
 			for (let i=0 ; i<cmds.length ; ++i) {
 				let cmd = cmds[i];
 				if (!cmd.output.hasOwnProperty(k)) {
@@ -882,7 +897,6 @@ function cb_load(rv) {
 				let expect = '';
 				if (cmd.output[k][1] !== cmd.expect[k][1]) {
 					if (!changed) {
-						style += ' show active';
 						bucket = 'changed_any';
 					}
 					style += ' rt-changed';
@@ -896,11 +910,8 @@ function cb_load(rv) {
 
 					expect = ' data-expect="'+esc_html(cmd.expect[k][1])+'"';
 				}
-				if (i == cmds.length-1) {
-					style += ' rt-last-tab';
-					if (!changed) {
-						style += ' show active';
-					}
+				if (i == last) {
+					style += ' rt-last-tab show active';
 				}
 				if (cmd.gold.hasOwnProperty(k)) {
 					style += ' rt-tab-has-gold';
@@ -1037,7 +1048,7 @@ function cb_load(rv) {
 	if (nchange) {
 		btn_toggle_unchanged();
 	}
-	if (state['_step'] && state['_step'] !== '*') {
+	if (typeof state['_step'] === 'string' && state['_step'] && state['_step'] !== '*') {
 		let tabs = $('#rt-corpora-tabs').find('.btnSelectTab');
 		let pt = null;
 		for (let i=0 ; i<tabs.length ; ++i) {
@@ -1053,8 +1064,8 @@ function cb_load(rv) {
 			tab = pt;
 		}
 	}
-	if (!tab && nchange) {
-		tab = $('#rt-corpora-tabs').find('.btnSelectTab').last();
+	if (!tab) {
+		tab = $('.btnSelectTab[data-which="*FINAL"]');
 	}
 	if (tab) {
 		tab.click();
