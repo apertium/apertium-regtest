@@ -215,6 +215,7 @@ function tokenize_lu(s) {
 	let esc = false;
 	for (let i = 0; i < s.length; i++) {
 		if (esc) {
+			esc = false;
 		} else if (s[i] == '\\') {
 			esc = true;
 		} else if (s[i] == '/') {
