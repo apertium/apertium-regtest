@@ -108,6 +108,16 @@ def save_output(fname, data):
         for inhash in sorted(data.keys()):
             fout.write('[%s#0] %s\n[/%s]\n' % (inhash, data[inhash][1], inhash))
 
+def matches_gold(output, gold):
+    """Is the output one of the gold readings?
+
+    load_gold strips each reading, and save_gold writes a space before the
+    [/option] marker, so a space at either end is not kept in the file. The
+    comparison therefore ignores spaces at either end of the output as well.
+    """
+    stripped = output.strip()
+    return any(stripped == g.strip() for g in gold)
+
 def load_gold(fname):
     try:
         with open(fname, 'r') as fin:
@@ -565,7 +575,7 @@ class Corpus:
             output = blob['output'][hsh][1]
             if output == blob['expect'][hsh][1]:
                 continue
-            if blob['relevant'] and output not in blob['gold'].get(hsh, []):
+            if blob['relevant'] and not matches_gold(output, blob['gold'].get(hsh, [])):
                 return 'changed_final'
             bucket = 'changed_any'
         return bucket
@@ -582,7 +592,7 @@ class Corpus:
                 if blob['output'][hsh][1] == blob['expect'][hsh][1]:
                     continue
                 if hsh in blob['gold']:
-                    if blob['output'][hsh][1] in blob['gold'][hsh]:
+                    if matches_gold(blob['output'][hsh][1], blob['gold'][hsh]):
                         continue
                 norm.add(hsh)
                 if blob['relevant']:
