@@ -570,7 +570,14 @@ class Corpus:
             return 'unchanged'
         bucket = 'unchanged'
         for blob in self.data['cmds']:
-            if hsh not in blob['output'] or hsh not in blob['expect']:
+            if hsh not in blob['expect']:
+                continue
+            if hsh not in blob['output']:
+                # The step produced a line for this input before and none now,
+                # which is a change the user has to see
+                if blob['relevant']:
+                    return 'changed_final'
+                bucket = 'changed_any'
                 continue
             output = blob['output'][hsh][1]
             if output == blob['expect'][hsh][1]:
@@ -589,11 +596,14 @@ class Corpus:
             for hsh in self.data['inputs']:
                 if hsh not in blob['expect']:
                     continue
-                if blob['output'][hsh][1] == blob['expect'][hsh][1]:
-                    continue
-                if hsh in blob['gold']:
-                    if matches_gold(blob['output'][hsh][1], blob['gold'][hsh]):
+                if hsh in blob['output']:
+                    if blob['output'][hsh][1] == blob['expect'][hsh][1]:
                         continue
+                    if hsh in blob['gold']:
+                        if matches_gold(blob['output'][hsh][1], blob['gold'][hsh]):
+                            continue
+                # A missing output is reported as well, so that a step which
+                # stopped producing a line can still be reviewed
                 norm.add(hsh)
                 if blob['relevant']:
                     imp.add(hsh)
@@ -631,7 +641,7 @@ class Corpus:
         changes = []
         for blob in self.data['cmds']:
             for a in self.data['add']:
-                if a not in blob['expect']:
+                if a not in blob['expect'] and a in blob['output']:
                     blob['expect'][a] = [0, blob['output'][a][1]]
                     changes.append(a)
                     self.unsaved.add(blob['cmd'])
@@ -652,8 +662,14 @@ class Corpus:
             return []
         changes = self.accept_add_del(False)
         for blob in self.data['cmds']:
-            for h in (hashes or blob['expect'].keys()):
+            for h in list(hashes or blob['expect'].keys()):
                 if h not in blob['expect']:
+                    continue
+                if h not in blob['output']:
+                    # There is no output left to record for this input
+                    del blob['expect'][h]
+                    changes.append(h)
+                    self.unsaved.add(blob['cmd'])
                     continue
                 if blob['expect'][h][1] != blob['output'][h][1]:
                     blob['expect'][h][1] = blob['output'][h][1]
