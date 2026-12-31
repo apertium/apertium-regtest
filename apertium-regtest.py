@@ -466,6 +466,10 @@ class Corpus:
             env = None
             if self.setvar is not None:
                 env = dict(os.environ, AP_SETVAR=self.setvar)
+            if not Corpus.flat:
+                # Mode.run does this for a corpus that runs a mode; a corpus
+                # with its own command needs the directory just as much
+                ensure_dir_exists('output')
             run_command(self.shell, txt, self.out_name('all'), shell=True, env=env)
         self.loaded = False
     def exp_name(self, cmd):
