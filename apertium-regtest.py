@@ -124,10 +124,14 @@ def load_gold(fname):
             ret = {}
             for hsh, line, content in hash_format.findall(fin.read()):
                 opts = []
-                for o in content.split('[/option]'):
-                    o2 = o.strip()
-                    if o2:
-                        opts.append(o2)
+                # Each option is written with its own [/option] marker, so what
+                # follows the last marker is not an option. An option that is
+                # empty is still an option: a step can legitimately produce no
+                # output for a line, and skipping it here threw away the gold
+                # that had been saved for that line.
+                parts = content.split('[/option]')
+                for o in parts[:-1]:
+                    opts.append(o.strip())
                 if not opts:
                     print('ERROR: Empty entry %s in %s' % (hsh, fname))
                     continue
