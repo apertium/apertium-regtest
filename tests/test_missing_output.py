@@ -51,6 +51,17 @@ class MissingOutputTests(unittest.TestCase):
         corpus = make_corpus('test', ['kept', 'vanished'], missing=['vanished'])
         self.assertEqual(corpus.get_changed_hashes(), ['vanished'])
 
+    def test_cli_moves_to_next_corpus_after_skipping_a_missing_output(self):
+        make_corpus('alpha', ['one'], missing=['one'])
+        make_corpus('beta', ['two'], missing=['two'])
+        with patch.dict(regtest.RegtestShell.lines_todo, clear=True), patch('builtins.print'):
+            shell = regtest.RegtestShell()
+            self.assertEqual((shell.current_corpus, shell.current_hash), ('alpha', 'one'))
+            shell.do_skip('')
+            self.assertEqual((shell.current_corpus, shell.current_hash), ('beta', 'two'))
+            shell.do_skip('')
+            self.assertIsNone(shell.current_hash)
+
     def test_bucket_of_a_missing_output(self):
         corpus = make_corpus('test', ['kept', 'vanished'], missing=['vanished'])
         self.assertEqual(corpus.change_bucket('vanished'), 'changed_final')

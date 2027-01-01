@@ -955,8 +955,8 @@ class RegtestShell(cmd.Cmd):
             del self.lines_todo[k]
         if self.corpus_filter:
             self.current_corpus = self.corpus_filter
-        elif not self.current_corpus and len(self.lines_todo) > 0:
-            self.current_corpus = list(sorted(self.lines_todo.keys()))[0]
+        elif self.current_corpus not in self.lines_todo:
+            self.current_corpus = min(self.lines_todo, default=None)
         if self.current_corpus not in self.lines_todo:
             self.current_hash = None
         else:
